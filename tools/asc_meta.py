@@ -118,6 +118,65 @@ def submit(vs):
     print("SUBMITTED for review:", vs, "build", b["attributes"]["version"])
 
 
+LOC_DIR = {"en-US": "en", "ja": "ja", "ko": "ko", "zh-Hans": "zh", "zh-Hant": "zh-Hant",
+           "de-DE": "de", "fr-FR": "fr", "vi": "vi"}
+SHOT_TYPES = {"iphone": "APP_IPHONE_67", "iphone63": "APP_IPHONE_61", "ipad": "APP_IPAD_PRO_3GEN_129"}
+
+
+def ensure_version(vs):
+    d = call("GET", f"/v1/apps/{APP_ID}/appStoreVersions?filter[versionString]={vs}&filter[platform]=IOS")["data"]
+    if d:
+        print("version exists", vs, d[0]["attributes"].get("appStoreState")); return
+    call("POST", "/v1/appStoreVersions", {"data": {"type": "appStoreVersions",
+         "attributes": {"platform": "IOS", "versionString": vs},
+         "relationships": {"app": {"data": {"type": "apps", "id": APP_ID}}}}})
+    print("created version", vs)
+
+
+def sets(vs):
+    v = version(vs)
+    for l in call("GET", f"/v1/appStoreVersions/{v['id']}/appStoreVersionLocalizations?limit=50")["data"]:
+        ss = call("GET", f"/v1/appStoreVersionLocalizations/{l['id']}/appScreenshotSets?limit=50")["data"]
+        print(l["attributes"]["locale"], [s_["attributes"]["screenshotDisplayType"] for s_ in ss])
+
+
+def upload_file(set_id, path):
+    import hashlib
+    data = open(path, "rb").read()
+    r = call("POST", "/v1/appScreenshots", {"data": {"type": "appScreenshots",
+             "attributes": {"fileName": os.path.basename(path), "fileSize": len(data)},
+             "relationships": {"appScreenshotSet": {"data": {"type": "appScreenshotSets", "id": set_id}}}}})["data"]
+    for op in r["attributes"]["uploadOperations"]:
+        chunk = data[op["offset"]:op["offset"] + op["length"]]
+        h = {x["name"]: x["value"] for x in op.get("requestHeaders", [])}
+        rr = requests.request(op["method"], op["url"], data=chunk, headers=h)
+        rr.raise_for_status()
+    call("PATCH", f"/v1/appScreenshots/{r['id']}", {"data": {"type": "appScreenshots", "id": r["id"],
+         "attributes": {"uploaded": True, "sourceFileChecksum": hashlib.md5(data).hexdigest()}}})
+
+
+def shots(vs):
+    v = version(vs)
+    for l in call("GET", f"/v1/appStoreVersions/{v['id']}/appStoreVersionLocalizations?limit=50")["data"]:
+        loc = l["attributes"]["locale"]
+        if loc not in LOC_DIR:
+            continue
+        have = {s_["attributes"]["screenshotDisplayType"]: s_ for s_ in
+                call("GET", f"/v1/appStoreVersionLocalizations/{l['id']}/appScreenshotSets?limit=50")["data"]}
+        for tag, dtype in SHOT_TYPES.items():
+            if dtype in have:
+                sid = have[dtype]["id"]
+                for old in call("GET", f"/v1/appScreenshotSets/{sid}/appScreenshots?limit=50")["data"]:
+                    call("DELETE", f"/v1/appScreenshots/{old['id']}")
+            else:
+                sid = call("POST", "/v1/appScreenshotSets", {"data": {"type": "appScreenshotSets",
+                      "attributes": {"screenshotDisplayType": dtype},
+                      "relationships": {"appStoreVersionLocalization": {"data": {"type": "appStoreVersionLocalizations", "id": l["id"]}}}}})["data"]["id"]
+            for i in range(1, 7):
+                upload_file(sid, str(ROOT / f"store/l10n/{LOC_DIR[loc]}/{tag}-{i}.jpg"))
+            print("uploaded", loc, dtype)
+
+
 def certs(_):
     for c in call("GET", "/v1/certificates?limit=200")["data"]:
         a = c["attributes"]
@@ -147,6 +206,6 @@ def status(vs):
 
 
 if __name__ == "__main__":
-    {"meta": meta, "submit": submit, "status": status, "certs": certs, "revoke": revoke_ci_dev_certs}[sys.argv[1]](sys.argv[2])
+    {"meta": meta, "submit": submit, "status": status, "certs": certs, "revoke": revoke_ci_dev_certs, "newversion": ensure_version, "sets": sets, "shots": shots}[sys.argv[1]](sys.argv[2])
     if sys.argv[1] == "meta":
         status(sys.argv[2])
