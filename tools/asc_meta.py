@@ -120,7 +120,7 @@ def submit(vs):
 
 LOC_DIR = {"en-US": "en", "ja": "ja", "ko": "ko", "zh-Hans": "zh", "zh-Hant": "zh-Hant",
            "de-DE": "de", "fr-FR": "fr", "vi": "vi"}
-SHOT_TYPES = {"iphone": "APP_IPHONE_67", "iphone63": "APP_IPHONE_61", "ipad": "APP_IPAD_PRO_3GEN_129"}
+SHOT_TYPES = {"iphone63": "APP_IPHONE_61", "ipad": "APP_IPAD_PRO_3GEN_129", "duo": "APP_IPHONE_DUO"}
 
 
 def ensure_version(vs):

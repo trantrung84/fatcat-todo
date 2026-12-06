@@ -61,7 +61,7 @@ CAP["zh-Hant"] = [(_cc.convert(a), _cc.convert(b)) for a, b in CAP["zh"]]
 
 # (tag, W, H, phone width in 1080-wide design units, top margin, scale)
 SIZES = [("play", 1080, 1920, 690, 70), ("iphone", 1320, 2868, 900, 110),
-         ("iphone63", 1206, 2622, 900, 110), ("ipad", 2064, 2752, 560, 60)]
+         ("iphone63", 1206, 2622, 900, 110), ("ipad", 2064, 2752, 560, 60), ("duo", 1398, 2034, 520, 50)]
 
 def page(lang, i, W, H, phw, mt):
     Z = W / 1080
@@ -92,4 +92,6 @@ async def main(langs):
             await pg.close()
         await b.close()
 
+ONLY = os.environ.get("ONLY")
+if ONLY: SIZES = [x for x in SIZES if x[0] in ONLY.split(",")]
 asyncio.run(main(sys.argv[1:] or list(CAP)))
